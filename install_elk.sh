@@ -61,26 +61,43 @@ apt-get update -y
 log "Installing Elasticsearch..."
 apt-get install -y elasticsearch
 
-# Configure Elasticsearch
-log "Configuring Elasticsearch..."
+# Configure Elasticsearch - Disable SSL & Security (auto-config block)
+log "Configuring Elasticsearch and disabling SSL..."
+
+# Disable xpack security and SSL in the auto-generated config block
+sed -i 's/  enabled: true/  enabled: false/g' /etc/elasticsearch/elasticsearch.yml
+
+# Ensure top-level security is also disabled
+sed -i 's/xpack.security.enabled: true/xpack.security.enabled: false/g' /etc/elasticsearch/elasticsearch.yml
+
+# Remove any conflicting duplicate lines at bottom if they exist
+sed -i '/^xpack.security.enabled: false$/d' /etc/elasticsearch/elasticsearch.yml
+sed -i '/^xpack.security.http.ssl.enabled: false$/d' /etc/elasticsearch/elasticsearch.yml
+
+# Append clean custom settings
 cat >> /etc/elasticsearch/elasticsearch.yml <<EOF
 
 # Custom settings
-network.host: localhost
+network.host: 0.0.0.0
 http.port: 9200
 xpack.security.enabled: false
+xpack.security.http.ssl.enabled: false
+xpack.security.transport.ssl.enabled: false
 EOF
+
+log "SSL disabled in Elasticsearch config ✓"
 
 systemctl daemon-reload
 systemctl enable elasticsearch
 systemctl start elasticsearch
 
 # Wait and verify
-sleep 5
+log "Waiting for Elasticsearch to start..."
+sleep 25
 if curl -s "http://localhost:9200" > /dev/null; then
   log "Elasticsearch is running on port 9200 ✓"
 else
-  warn "Elasticsearch may still be starting up. Check: systemctl status elasticsearch"
+  warn "Elasticsearch may still be starting. Check: sudo journalctl -u elasticsearch -n 30 --no-pager"
 fi
 
 # =============================================================
